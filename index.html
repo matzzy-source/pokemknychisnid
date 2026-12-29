@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pokémon 30thC (CN) Scanner</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #eab308;
+      --accent-hover: #facc15;
+      --green: #22c55e;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 16px; }
+    .container { max-width: 900px; margin: 0 auto; }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border);
+    }
+    header h1 { font-size: 1.4rem; display: flex; align-items: center; gap: 8px; }
+    header span.badge {
+      background: rgba(234, 179, 8, 0.15); color: var(--accent); border: 1px solid rgba(234, 179, 8, 0.4);
+      font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; font-weight: 600;
+    }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      background: var(--card-bg); color: var(--muted); border: 1px solid var(--border);
+      padding: 8px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;
+    }
+    .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 720px) { .grid { grid-template-columns: 1fr 1fr; } }
+
+    .panel {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    }
+    .panel h2 { font-size: 1.05rem; margin-bottom: 12px; color: var(--text); }
+
+    .scanner-box {
+      position: relative; width: 100%; aspect-ratio: 3/4; background: #020617;
+      border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center;
+      border: 1px dashed var(--border); margin-bottom: 12px;
+    }
+    video, #previewImg { width: 100%; height: 100%; object-fit: cover; }
+    .card-frame {
+      position: absolute; width: 68%; aspect-ratio: 63/88;
+      border: 2px solid var(--accent); border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); pointer-events: none;
+    }
+    .placeholder-text { color: var(--muted); text-align: center; font-size: 0.9rem; padding: 16px; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    button, label.btn {
+      background: #334155; color: var(--text); border: none; padding: 9px 14px;
+      border-radius: 8px; font-size: 0.88rem; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover, label.btn:hover { background: #475569; }
+    button.primary { background: var(--accent); color: #0f172a; }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    input[type="file"] { display: none; }
+
+    .status {
+      font-size: 0.82rem; color: var(--muted); background: #0f172a; padding: 8px 10px;
+      border-radius: 6px; border: 1px solid var(--border); min-height: 34px;
+    }
+
+    .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    input[type="text"], select {
+      background: #0f172a; color: var(--text); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 8px; font-size: 0.9rem; width: 100%;
+    }
+
+    .result-card {
+      background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+    }
+    .result-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
+    .result-header h3 { font-size: 1.1rem; color: var(--accent); }
+    .result-meta { font-size: 0.82rem; color: var(--muted); }
+
+    .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+    .price-box {
+      background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center;
+    }
+    .price-box .label { font-size: 0.72rem; color: var(--muted); margin-bottom: 4px; }
+    .price-box .val { font-size: 1rem; font-weight: 700; color: var(--green); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 8px; }
+    th, td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+
+    .hidden { display: none; }
+    .note { font-size: 0.76rem; color: var(--muted); margin-top: 10px; line-height: 1.4; }
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center; padding: 10px;
+      background: #0f172a; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Pokémon 30thC Scanner <span class="badge">Chiny • Demo</span></h1>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span style="font-size:0.82rem; color:var(--muted);">Waluta:</span>
+        <select id="currencySelect" style="width:auto;">
+          <option value="PLN">PLN (zł)</option>
+          <option value="USD">USD ($)</option>
+          <option value="EUR">EUR (€)</option>
+        </select>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('scanner')">Skaner & Ceny</button>
+      <button class="tab-btn" onclick="switchTab('collection')">Moja Kolekcja (<span id="colCount">0</span>)</button>
+    </div>
+
+    <!-- ZAKŁADKA 1: SKANER -->
+    <div id="tab-scanner" class="grid">
+      <div class="panel">
+        <h2>1. Zeskanuj kartę</h2>
+        <div class="scanner-box" id="scannerBox">
+          <div class="placeholder-text" id="placeholderText">
+            Włącz kamerę lub wgraj zdjęcie karty<br>z chińskiego setu 30-lecia (30thC)
+          </div>
+          <video id="video" autoplay playsinline class="hidden"></video>
+          <img id="previewImg" class="hidden" alt="Podgląd karty" />
+          <div class="card-frame hidden" id="cardFrame"></div>
+        </div>
+
+        <div class="controls">
+          <button onclick="startCamera()">Włącz kamerę</button>
+          <button id="snapBtn" class="primary hidden" onclick="captureAndScan()">Zrób zdjęcie & Skanuj</button>
+          <label class="btn" for="fileInput">Wgraj plik</label>
+          <input type="file" id="fileInput" accept="image/*" onchange="handleFileUpload(event)" />
+          <button id="scanFileBtn" class="primary hidden" onclick="runOCRFromImg()">Skanuj tekst (OCR)</button>
+        </div>
+
+        <div class="status" id="statusBox">Gotowy. Pamiętaj, że kamera na telefonie wymaga adresu HTTPS (np. GitHub Pages).</div>
+        <canvas id="canvas" class="hidden"></canvas>
+      </div>
+
+      <div class="panel">
+        <h2>2. Wynik i średnie ceny</h2>
+        <div class="search-row">
+          <input type="text" id="manualSearch" placeholder="Szukaj po nazwie lub numerze (np. Pikachu, 136)..." oninput="searchCard(this.value)" />
+        </div>
+
+        <div id="resultArea">
+          <div class="placeholder-text">Zeskanuj kartę albo wpisz nazwę wyżej, żeby zobaczyć przykładowe ceny.</div>
+        </div>
+
+        <p class="note">
+          * Ceny w tej wersji są <strong>przykładowymi danymi demonstracyjnymi (mock)</strong> zapisanymi lokalnie w kodzie. Przeglądarka ze względów bezpieczeństwa (CORS) blokuje bezpośrednie scrapowanie eBaya – do prawdziwych cen na żywo trzeba podpiąć własne API lub darmowy proxy backend.
+        </p>
+      </div>
+    </div>
+
+    <!-- ZAKŁADKA 2: KOLEKCJA -->
+    <div id="tab-collection" class="panel hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h2>Zapisane karty w przeglądarce</h2>
+        <button class="danger" onclick="clearCollection()">Wyczyść wszystko</button>
+      </div>
+      <div id="collectionList"></div>
+      <div style="margin-top:12px; font-weight:700; text-align:right;" id="collectionTotal"></div>
+    </div>
+  </div>
+
+  <script>
+    // Przykładowa lokalna baza kart z chińskiego setu 30-lecia (30thC)
+    const CARDS_DB = [
+      {
+        id: "30thC-136",
+        name: "Pikachu (30th Stamp)",
+        cnName: "皮卡丘",
+        number: "136/103",
+        set: "30th Anniversary Celebration (CN)",
+        rarity: "Promo / Holo Reprint",
+        pricesUSD: { ebaySold: 42, market: 39, psa10: 145 },
+        listings: [
+          { source: "eBay Sold (średnia 30d)", cond: "Raw NM", priceUSD: 42 },
+          { source: "PriceCharting / Tracker", cond: "Raw NM", priceUSD: 39 },
+          { source: "eBay Sold (średnia 30d)", cond: "PSA 10", priceUSD: 145 }
+        ]
+      },
+      {
+        id: "30thC-142",
+        name: "Charizard (30th Stamp)",
+        cnName: "喷火龙",
+        number: "142/103",
+        set: "30th Anniversary Celebration (CN)",
+        rarity: "Holo Reprint",
+        pricesUSD: { ebaySold: 118, market: 110, psa10: 380 },
+        listings: [
+          { source: "eBay Sold (średnia 30d)", cond: "Raw NM", priceUSD: 118 },
+          { source: "PriceCharting / Tracker", cond: "Raw NM", priceUSD: 110 },
+          { source: "eBay Sold (średnia 30d)", cond: "PSA 10", priceUSD: 380 }
+        ]
+      },
+      {
+        id: "30thC-150",
+        name: "Mew (30th Stamp)",
+        cnName: "梦幻",
+        number: "150/103",
+        set: "30th Anniversary Celebration (CN)",
+        rarity: "Secret / Holo",
+        pricesUSD: { ebaySold: 64, market: 60, psa10: 210 },
+        listings: [
+          { source: "eBay Sold (średnia 30d)", cond: "Raw NM", priceUSD: 64 },
+          { source: "PriceCharting / Tracker", cond: "Raw NM", priceUSD: 60 },
+          { source: "eBay Sold (średnia 30d)", cond: "PSA 10", priceUSD: 210 }
+        ]
+      },
+      {
+        id: "30thC-155",
+        name: "Umbreon (30th Stamp)",
+        cnName: "月亮伊布",
+        number: "155/103",
+        set: "30th Anniversary Celebration (CN)",
+        rarity: "Holo Reprint",
+        pricesUSD: { ebaySold: 95, market: 89, psa10: 310 },
+        listings: [
+          { source: "eBay Sold (średnia 30d)", cond: "Raw NM", priceUSD: 95 },
+          { source: "PriceCharting / Tracker", cond: "Raw NM", priceUSD: 89 },
+          { source: "eBay Sold (średnia 30d)", cond: "PSA 10", priceUSD: 310 }
+        ]
+      }
+    ];
+
+    const RATES = { USD: 1, EUR: 0.92, PLN: 4.05 };
+    const SYMBOLS = { USD: "$", EUR: "€", PLN: "zł" };
+
+    let currentCard = null;
+    let stream = null;
+
+    const currencySelect = document.getElementById("currencySelect");
+    currencySelect.addEventListener("change", () => {
+      if (currentCard) renderCard(currentCard);
+      renderCollection();
+    });
+
+    function formatPrice(usd) {
+      const cur = currencySelect.value;
+      const val = (usd * RATES[cur]).toFixed(2);
+      return cur === "PLN" ? `${val} zł` : `${SYMBOLS[cur]}${val}`;
+    }
+
+    function setStatus(msg) {
+      document.getElementById("statusBox").textContent = msg;
+    }
+
+    function switchTab(tab) {
+      document.getElementById("tab-scanner").classList.toggle("hidden", tab !== "scanner");
+      document.getElementById("tab-collection").classList.toggle("hidden", tab !== "collection");
+      const btns = document.querySelectorAll(".tab-btn");
+      btns[0].classList.toggle("active", tab === "scanner");
+      btns[1].classList.toggle("active", tab === "collection");
+      if (tab === "collection") renderCollection();
+    }
+
+    async function startCamera() {
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        const video = document.getElementById("video");
+        video.srcObject = stream;
+        video.classList.remove("hidden");
+        document.getElementById("cardFrame").classList.remove("hidden");
+        document.getElementById("placeholderText").classList.add("hidden");
+        document.getElementById("previewImg").classList.add("hidden");
+        document.getElementById("snapBtn").classList.remove("hidden");
+        document.getElementById("scanFileBtn").classList.add("hidden");
+        setStatus("Kamera aktywna. Wycentruj kartę w żółtej ramce i kliknij „Zrób zdjęcie & Skanuj”.");
+      } catch (err) {
+        setStatus("Nie udało się uruchomić kamery (" + err.message + "). Możesz użyć opcji „Wgraj plik”.");
+      }
+    }
+
+    function captureAndScan() {
+      const video = document.getElementById("video");
+      const canvas = document.getElementById("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0);
+      const dataUrl = canvas.toDataURL("image/png");
+      runOCR(dataUrl);
+    }
+
+    function handleFileUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        document.getElementById("video").classList.add("hidden");
+        document.getElementById("snapBtn").classList.add("hidden");
+        document.getElementById("cardFrame").classList.add("hidden");
+      }
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = document.getElementById("previewImg");
+        img.src = ev.target.result;
+        img.classList.remove("hidden");
+        document.getElementById("placeholderText").classList.add("hidden");
+        document.getElementById("scanFileBtn").classList.remove("hidden");
+        setStatus("Zdjęcie wgrane. Kliknij „Skanuj tekst (OCR)”.");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function runOCRFromImg() {
+      const img = document.getElementById("previewImg");
+      if (img.src) runOCR(img.src);
+    }
+
+    async function runOCR(imageSrc) {
+      setStatus("Ładowanie silnika OCR (chi_sim + eng)... Pierwsze uruchomienie może potrwać kilka sekund.");
+      try {
+        const res = await Tesseract.recognize(imageSrc, "chi_sim+eng", {
+          logger: m => {
+            if (m.status === "recognizing text") {
+              setStatus(`Skanowanie tekstu: ${Math.round(m.progress * 100)}%`);
+            }
+          }
+        });
+        const text = res.data.text || "";
+        setStatus(`Odczytano tekst: "${text.replace(/\s+/g, " ").trim().slice(0, 60)}..."`);
+        matchCardFromText(text);
+      } catch (err) {
+        setStatus("Błąd OCR: " + err.message);
+      }
+    }
+
+    function matchCardFromText(text) {
+      const lower = text.toLowerCase();
+      const found = CARDS_DB.find(c =>
+        text.includes(c.cnName) ||
+        lower.includes(c.name.split(" ")[0].toLowerCase()) ||
+        lower.includes(c.number.split("/")[0])
+      );
+      if (found) {
+        renderCard(found);
+      } else {
+        setStatus("Nie rozpoznano konkretnej karty z bazy demo. Wybierz ją ręcznie w wyszukiwarce obok.");
+      }
+    }
+
+    function searchCard(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        document.getElementById("resultArea").innerHTML = `<div class="placeholder-text">Zeskanuj kartę albo wpisz nazwę wyżej, żeby zobaczyć przykładowe ceny.</div>`;
+        return;
+      }
+      const found = CARDS_DB.find(c =>
+        c.name.toLowerCase().includes(q) ||
+        c.cnName.includes(q) ||
+        c.number.toLowerCase().includes(q)
+      );
+      if (found) {
+        renderCard(found);
+      } else {
+        document.getElementById("resultArea").innerHTML = `<div class="placeholder-text">Brak wyniku w bazie demo. Spróbuj: Pikachu, Charizard, Mew lub Umbreon.</div>`;
+      }
+    }
+
+    function renderCard(card) {
+      currentCard = card;
+      const rows = card.listings.map(l => `
+        <tr>
+          <td>${l.source}</td>
+          <td>${l.cond}</td>
+          <td style="font-weight:600; color:var(--green);">${formatPrice(l.priceUSD)}</td>
+        </tr>
+      `).join("");
+
+      document.getElementById("resultArea").innerHTML = `
+        <div class="result-card">
+          <div class="result-header">
+            <div>
+              <h3>${card.name}</h3>
+              <div class="result-meta">${card.cnName} • ${card.number} • ${card.set}</div>
+            </div>
+            <button class="primary" onclick="addToCollection('${card.id}')">+ Dodaj</button>
+          </div>
+
+          <div class="price-grid">
+            <div class="price-box">
+              <div class="label">eBay Sold (Raw)</div>
+              <div class="val">${formatPrice(card.pricesUSD.ebaySold)}</div>
+            </div>
+            <div class="price-box">
+              <div class="label">Portale (Raw)</div>
+              <div class="val">${formatPrice(card.pricesUSD.market)}</div>
+            </div>
+            <div class="price-box">
+              <div class="label">Średnia PSA 10</div>
+              <div class="val">${formatPrice(card.pricesUSD.psa10)}</div>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr><th>Źródło</th><th>Stan</th><th>Cena</th></tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function getCollection() {
+      return JSON.parse(localStorage.getItem("pkmn_30th_col") || "[]");
+    }
+
+    function addToCollection(id) {
+      const card = CARDS_DB.find(c => c.id === id);
+      if (!card) return;
+      const col = getCollection();
+      col.push({ ...card, addedAt: new Date().toLocaleDateString("pl-PL") });
+      localStorage.setItem("pkmn_30th_col", JSON.stringify(col));
+      updateColCount();
+      setStatus(`Dodano ${card.name} do Twojej kolekcji.`);
+    }
+
+    function removeFromCollection(index) {
+      const col = getCollection();
+      col.splice(index, 1);
+      localStorage.setItem("pkmn_30th_col", JSON.stringify(col));
+      updateColCount();
+      renderCollection();
+    }
+
+    function clearCollection() {
+      localStorage.removeItem("pkmn_30th_col");
+      updateColCount();
+      renderCollection();
+    }
+
+    function updateColCount() {
+      document.getElementById("colCount").textContent = getCollection().length;
+    }
+
+    function renderCollection() {
+      const col = getCollection();
+      const listEl = document.getElementById("collectionList");
+      const totalEl = document.getElementById("collectionTotal");
+      if (col.length === 0) {
+        listEl.innerHTML = `<div class="placeholder-text">Twoja kolekcja jest pusta. Zeskanuj lub wyszukaj kartę i kliknij „+ Dodaj”.</div>`;
+        totalEl.textContent = "";
+        return;
+      }
+      let sumUSD = 0;
+      listEl.innerHTML = col.map((c, idx) => {
+        sumUSD += c.pricesUSD.ebaySold;
+        return `
+          <div class="list-item">
+            <div>
+              <div style="font-weight:600;">${c.name} <span style="color:var(--muted); font-size:0.8rem;">(${c.number})</span></div>
+              <div style="font-size:0.78rem; color:var(--muted);">${c.cnName} • Dodano: ${c.addedAt}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:12px;">
+              <span style="font-weight:700; color:var(--green);">${formatPrice(c.pricesUSD.ebaySold)}</span>
+              <button class="danger" onclick="removeFromCollection(${idx})">Usuń</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      totalEl.textContent = `Łączna wartość (Raw): ${formatPrice(sumUSD)}`;
+    }
+
+    updateColCount();
+  </script>
+</body>
+</html>
